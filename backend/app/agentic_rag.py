@@ -166,6 +166,36 @@ def _parse_pdf(path: Path, department: str, file_name: str, loader, document_typ
     return chunks, warnings
 
 
+def _deduplicate_chunks(parsed_documents: list[tuple[dict, list]]) -> tuple[list, list[str]]:
+    chunks_by_id = {}
+    source_is_filiere = {}
+    warnings = []
+
+    for document, chunks in parsed_documents:
+        is_filiere_document = "filieres" in document["path"].relative_to(DATA_DIR).parts
+        for chunk in chunks:
+            chunk_id = chunk.metadata["id"]
+            if chunk_id not in chunks_by_id:
+                chunks_by_id[chunk_id] = chunk
+                source_is_filiere[chunk_id] = is_filiere_document
+                continue
+
+            if is_filiere_document and not source_is_filiere[chunk_id]:
+                previous = chunks_by_id[chunk_id].metadata["document"]
+                warnings.append(
+                    f"ID {chunk_id} en double : {previous} remplacé par "
+                    f"{document['file_name']} dans filieres."
+                )
+                chunks_by_id[chunk_id] = chunk
+                source_is_filiere[chunk_id] = True
+            else:
+                warnings.append(
+                    f"ID {chunk_id} en double : {document['file_name']} ignoré."
+                )
+
+    return list(chunks_by_id.values()), warnings
+
+
 def _parse_json(value: str, fallback: dict) -> dict:
     try:
         result = json.loads(value)
@@ -471,8 +501,7 @@ class AgenticRAG:
 
     def reload(self) -> dict:
         with self.lock:
-            chunks, warnings, document_count = [], [], 0
-            seen = set()
+            parsed_documents, warnings, document_count = [], [], 0
             for document in list_documents():
                 department = document["dept_key"]
                 parsed, parse_warnings = _parse_pdf(
@@ -484,15 +513,9 @@ class AgenticRAG:
                 )
                 warnings.extend(parse_warnings)
                 document_count += 1
-                for chunk in parsed:
-                    chunk_id = chunk.metadata["id"]
-                    if chunk_id in seen:
-                        warnings.append(
-                            f"ID {chunk_id} en double : {document['file_name']} ignoré."
-                        )
-                        continue
-                    seen.add(chunk_id)
-                    chunks.append(chunk)
+                parsed_documents.append((document, parsed))
+            chunks, duplicate_warnings = _deduplicate_chunks(parsed_documents)
+            warnings.extend(duplicate_warnings)
             if not chunks:
                 raise RuntimeError(
                     f"Aucun passage exploitable trouvé dans les PDF du dossier {DATA_DIR}."
