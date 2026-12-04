@@ -231,6 +231,38 @@
   position: relative;
   display: grid;
   gap: 8px;
+  flex: 0 1 auto;
+  max-height: calc(100vh - 340px);
+  overflow-y: auto;
+  align-content: start;
+  scrollbar-color: rgb(255 255 255 / 28%) transparent;
+  scrollbar-width: thin;
+}
+
+.sidebar-redesign .sidebar-nav-children {
+  display: grid;
+  gap: 3px;
+  margin: 3px 0 5px 16px;
+  padding-left: 7px;
+  border-left: 1px solid var(--sidebar-separator);
+}
+
+.sidebar-redesign .sidebar-nav-item.nested-item {
+  min-height: 36px;
+  padding-left: calc(9px + var(--nav-depth, 1) * 5px);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.sidebar-redesign .sidebar-nav-chevron {
+  margin-left: auto;
+  font-size: 17px;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+.sidebar-redesign .sidebar-nav-chevron.expanded {
+  transform: rotate(180deg);
 }
 
 .sidebar-redesign .sidebar-nav-item {
@@ -438,6 +470,11 @@
 .sidebar-redesign.is-collapsed .sidebar-nav-item {
   justify-content: center;
   padding-inline: 0;
+}
+
+.sidebar-redesign.is-collapsed:not(.is-mobile-open) .sidebar-nav-children,
+.sidebar-redesign.is-collapsed:not(.is-mobile-open) .sidebar-nav-chevron {
+  display: none;
 }
 
 .sidebar-redesign.is-collapsed .sidebar-nav-item::before {

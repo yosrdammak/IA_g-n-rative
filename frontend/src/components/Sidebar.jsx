@@ -14,6 +14,15 @@ const iconPaths = {
   close: <><path d="m4 4 10 10M14 4 4 14" /></>,
   help: <><circle cx="9" cy="9" r="7" /><path d="M7.2 6.8a1.9 1.9 0 1 1 3.1 1.5c-.9.6-1.3 1-1.3 2M9 13.2h.01" /></>,
   logout: <><path d="M8 3H3v12h5M11 6l4 3-4 3M6 9h9" /></>,
+  // Admin icons
+  layers: <><rect x="2" y="12" width="14" height="4" rx="1" /><rect x="2" y="7" width="14" height="4" rx="1" /><rect x="2" y="2" width="14" height="4" rx="1" /></>,
+  file: <><path d="M11 2H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6Z" /><path d="M11 2v4h4" /></>,
+  folder: <path d="M2 6a1 1 0 0 1 1-1h4l2 2h5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6Z" />,
+  upload: <><path d="M9 13V5m0 0L6 8m3-3 3 3" /><path d="M3 15v1a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-1" /></>,
+  trash: <><path d="M3 5h12M8 5V3h2v2M5 5l1 10a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l1-10" /></>,
+  plus: <><path d="M9 3v12M3 9h12" /></>,
+  edit: <><path d="m13 3 2 2-9.5 9.5-2.5.5.5-2.5L13 3Z" /></>,
+  search: <><circle cx="8" cy="8" r="5" /><path d="m17 17-4-4" /></>,
 }
 
 function SidebarIcon({ name, size = 20 }) {
@@ -54,8 +63,9 @@ function Mascot() {
   )
 }
 
-export default function Sidebar({ items, activeView, onNavigate, onLogout, collapsed, onCollapseChange }) {
+export default function Sidebar({ items, activeView, onNavigate, onLogout, collapsed, onCollapseChange, sectionLabel = 'ESPACE CANDIDAT' }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [expandedItems, setExpandedItems] = useState({ programs: true })
   const previousDesktopState = useRef(window.innerWidth >= 1024)
 
   useEffect(() => {
@@ -86,6 +96,42 @@ export default function Sidebar({ items, activeView, onNavigate, onLogout, colla
   function navigate(view) {
     onNavigate(view)
     setMobileOpen(false)
+  }
+
+  function renderItem(item, depth = 0) {
+    const children = Array.isArray(item.children) ? item.children : []
+    const expanded = expandedItems[item.id] ?? (depth > 0 || item.id === 'programs')
+    return (
+      <div className={`sidebar-nav-group${depth ? ' nested' : ''}`} key={item.id}>
+        <button
+          className={`sidebar-nav-item${activeView === item.id ? ' active' : ''}${item.id === 'assistant' ? ' assistant-nav-item' : ''}${depth ? ' nested-item' : ''}`}
+          type="button"
+          aria-current={activeView === item.id ? 'page' : undefined}
+          aria-expanded={children.length ? expanded : undefined}
+          data-tooltip={item.label}
+          title={collapsed ? item.label : undefined}
+          style={{ '--nav-depth': depth }}
+          onClick={() => {
+            navigate(item.view || item.id)
+            if (children.length) setExpandedItems(previous => ({ ...previous, [item.id]: !expanded }))
+          }}
+        >
+          <span className="sidebar-nav-icon">
+            <SidebarIcon name={item.icon || 'dots'} size={depth ? 15 : 20} />
+          </span>
+          <span className="sidebar-nav-label">{item.label}</span>
+          {children.length > 0 && (
+            <span className={`sidebar-nav-chevron${expanded ? ' expanded' : ''}`} aria-hidden="true">⌄</span>
+          )}
+          {item.id === 'assistant' && <span className="sidebar-nav-sparkle" aria-hidden="true">✨</span>}
+        </button>
+        {children.length > 0 && expanded && !collapsed && (
+          <div className="sidebar-nav-children">
+            {children.map(child => renderItem(child, depth + 1))}
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -135,24 +181,10 @@ export default function Sidebar({ items, activeView, onNavigate, onLogout, colla
         </div>
         <div className="sidebar-section-label">
           <SidebarIcon name="dots" size={16} />
-          <span>ESPACE CANDIDAT</span>
+          <span>{sectionLabel}</span>
         </div>
-        <nav className="sidebar-nav" aria-label="Navigation candidat">
-          {items.map(item => (
-            <button
-              className={`sidebar-nav-item${activeView === item.id ? ' active' : ''}${item.id === 'assistant' ? ' assistant-nav-item' : ''}`}
-              key={item.id}
-              type="button"
-              aria-current={activeView === item.id ? 'page' : undefined}
-              data-tooltip={item.label}
-              title={collapsed ? item.label : undefined}
-              onClick={() => navigate(item.id)}
-            >
-              <span className="sidebar-nav-icon"><SidebarIcon name={item.icon} /></span>
-              <span className="sidebar-nav-label">{item.label}</span>
-              {item.id === 'assistant' && <span className="sidebar-nav-sparkle" aria-hidden="true">✨</span>}
-            </button>
-          ))}
+        <nav className="sidebar-nav" aria-label={`Navigation ${sectionLabel.toLowerCase().includes('admin') ? 'administrateur' : 'candidat'}`}>
+          {items.map(item => renderItem(item))}
         </nav>
         <Mascot />
         <div className="sidebar-bottom">

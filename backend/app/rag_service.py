@@ -2,6 +2,7 @@
 
 import logging
 from threading import Lock
+from typing import Optional
 
 from .agentic_rag import (
     AgenticRAG,
@@ -40,7 +41,10 @@ def _initialize() -> None:
             _initialized = True
 
 
-def rag_answer(question: str, language: str = "fr") -> dict:
+def rag_answer(question: str, language: str = "fr",
+               candidate_profile: Optional[str] = None,
+               compatible_programs: Optional[str] = None) -> dict:
+    """SA-65/66 — Répond via RAG en injectant le profil candidat si fourni."""
     _initialize()
     if _agent is None:
         return {
@@ -52,7 +56,12 @@ def rag_answer(question: str, language: str = "fr") -> dict:
             "mode": "rag_error",
         }
     try:
-        return _agent.ask(question, language=language)
+        return _agent.ask(
+            question,
+            language=language,
+            candidate_profile=candidate_profile,
+            compatible_programs=compatible_programs,
+        )
     except Exception as exc:
         logger.exception("RAG: erreur pendant la réponse")
         return {
@@ -60,6 +69,49 @@ def rag_answer(question: str, language: str = "fr") -> dict:
             "sources": [],
             "mode": "rag_error",
         }
+
+
+# ── SA-47 : Fonctions d'indexation incrémentale et de suppression ──────────
+
+def rag_index_document(pdf_path: str, dept_key: str, file_name: str) -> dict:
+    """SA-47 Lacune 1 — Indexe un seul PDF sans reconstruire tout l'index."""
+    _initialize()
+    if _agent is None:
+        return {"success": False, "error": _init_error or "Agent non initialisé"}
+    try:
+        result = _agent.index_document(pdf_path, dept_key, file_name)
+        return {"success": True, **result}
+    except Exception as exc:
+        logger.exception("RAG: erreur indexation document")
+        return {"success": False, "error": str(exc)}
+
+
+def rag_index_text(doc_id: int, titre: str, contenu: str,
+                   categorie: str = "", dept_key: str = "general",
+                   source_url: str = "") -> dict:
+    """SA-47 Lacune 2 — Indexe un document texte libre dans ChromaDB."""
+    _initialize()
+    if _agent is None:
+        return {"success": False, "error": _init_error or "Agent non initialisé"}
+    try:
+        result = _agent.index_text(doc_id, titre, contenu, categorie, dept_key, source_url)
+        return {"success": True, **result}
+    except Exception as exc:
+        logger.exception("RAG: erreur indexation texte")
+        return {"success": False, "error": str(exc)}
+
+
+def rag_remove_document(doc_id: int, doc_type: str = "fichier") -> dict:
+    """SA-47 Lacune 3 — Supprime les vecteurs d'un document de ChromaDB."""
+    _initialize()
+    if _agent is None:
+        return {"success": False, "removed": 0, "error": _init_error or "Agent non initialisé"}
+    try:
+        removed = _agent.remove_document(doc_id, doc_type)
+        return {"success": True, "removed": removed}
+    except Exception as exc:
+        logger.exception("RAG: erreur suppression vecteurs")
+        return {"success": False, "removed": 0, "error": str(exc)}
 
 
 def is_rag_available() -> bool:

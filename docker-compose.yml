@@ -1,4 +1,3 @@
-version: "3.8"
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -23,15 +22,24 @@ services:
       - "8001:8000"
     environment:
       - DATABASE_URL=postgresql://smartuser:smartpassword@postgres:5432/smartcampus_DB
-      - OLLAMA_URL=http://host.docker.internal:11434
+      # Ollama dans Docker (service `ollama`), pas sur l'hôte
+      - OLLAMA_URL=http://ollama:11434
+      # Chat orientation (services.py) : LLM Ollama
+      - CHAT_PROVIDER=ollama
+      - OLLAMA_MODEL=llama3.2:3b
+      - OLLAMA_TIMEOUT=120
       - RAG_DATA_DIR=/app/data
       - RAG_CHROMA_PATH=/app/chroma_agentic
-      - RAG_LLM_MODEL=qwen2.5:7b
+      # RAG : LLM llama3.2:3b + embeddings bge-m3
+      - RAG_LLM_MODEL=llama3.2:3b
       - RAG_EMBED_MODEL=bge-m3
     volumes:
       - ./backend:/app
     depends_on:
-      - postgres
+      postgres:
+        condition: service_started
+      ollama:
+        condition: service_healthy
 
   frontend:
     build:
@@ -49,5 +57,20 @@ services:
     depends_on:
       - backend
 
+  ollama:
+    image: ollama/ollama:latest
+    restart: always
+    # Pas de port publié sur l'hôte : un Ollama hôte peut déjà écouter sur 11434.
+    # Accès interne : http://ollama:11434 ; CLI : docker compose exec ollama ollama list
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
 volumes:
   postgres_data:
+  ollama_data:

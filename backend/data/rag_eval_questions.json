@@ -1,0 +1,107 @@
+[
+  {
+    "id": "Q-001",
+    "categorie": "Admission",
+    "dept": "general",
+    "question": "Quelles sont les conditions d'admission au cycle ingénieur de l'IIT Sfax ?",
+    "keywords": ["baccalauréat", "scientifique", "technique", "moyenne", "section", "candidature"]
+  },
+  {
+    "id": "Q-002",
+    "categorie": "Admission",
+    "dept": "general",
+    "question": "Comment s'inscrire à l'IIT Sfax ? Quelles sont les étapes de la candidature ?",
+    "keywords": ["dossier", "pièces", "relevés", "candidature", "inscription", "iit.tn"]
+  },
+  {
+    "id": "Q-003",
+    "categorie": "Admission",
+    "dept": "general",
+    "question": "Peut-on intégrer l'IIT Sfax avec un bac en lettres ou en économie ?",
+    "keywords": ["scientifique", "section", "lettres", "économie", "ISB", "conditions"]
+  },
+  {
+    "id": "Q-004",
+    "categorie": "Frais",
+    "dept": "general",
+    "question": "Quel est le coût annuel de la scolarité pour le cycle ingénieur à l'IIT Sfax ?",
+    "keywords": ["DT", "dinars", "frais", "scolarité", "annuel", "coût"]
+  },
+  {
+    "id": "Q-005",
+    "categorie": "Frais",
+    "dept": "general",
+    "question": "Est-ce que l'IIT Sfax propose des bourses ou des facilités de paiement ?",
+    "keywords": ["bourse", "facilité", "paiement", "tranche", "aide", "excellence"]
+  },
+  {
+    "id": "Q-006",
+    "categorie": "Frais",
+    "dept": "prepa",
+    "question": "Combien coûte le cycle préparatoire à l'IIT Sfax par rapport au cycle ingénieur ?",
+    "keywords": ["prépa", "ingénieur", "frais", "DT", "comparaison", "coût"]
+  },
+  {
+    "id": "Q-007",
+    "categorie": "Programme",
+    "dept": "tic",
+    "question": "Quelles sont les spécialités disponibles en génie informatique / TIC à l'IIT Sfax ?",
+    "keywords": ["logiciel", "réseaux", "embarqués", "intelligence artificielle", "data", "cybersécurité"]
+  },
+  {
+    "id": "Q-008",
+    "categorie": "Programme",
+    "dept": "general",
+    "question": "Quelle est la durée totale des études pour obtenir le diplôme d'ingénieur à l'IIT ?",
+    "keywords": ["5 ans", "2 ans", "3 ans", "prépa", "ingénieur", "diplôme"]
+  },
+  {
+    "id": "Q-009",
+    "categorie": "Programme",
+    "dept": "mastere",
+    "question": "Est-ce que l'IIT Sfax propose un mastère ou des formations post-licence ?",
+    "keywords": ["mastère", "Industries 4.0", "post-licence", "formation", "accès"]
+  },
+  {
+    "id": "Q-010",
+    "categorie": "Vie étudiante",
+    "dept": "general",
+    "question": "Est-ce que l'IIT Sfax dispose d'un hébergement pour les étudiants ?",
+    "keywords": ["résidence", "hébergement", "campus", "logement", "cité"]
+  },
+  {
+    "id": "Q-011",
+    "categorie": "Vie étudiante",
+    "dept": "general",
+    "question": "Quelles activités extrascolaires ou clubs sont disponibles à l'IIT Sfax ?",
+    "keywords": ["club", "activité", "sport", "association", "étudiant", "événement"]
+  },
+  {
+    "id": "Q-012",
+    "categorie": "Débouchés",
+    "dept": "tic",
+    "question": "Quels sont les débouchés après un diplôme d'ingénieur en informatique à l'IIT ?",
+    "keywords": ["développeur", "ingénieur", "data", "entreprise", "insertion", "emploi"]
+  },
+  {
+    "id": "Q-013",
+    "categorie": "Débouchés",
+    "dept": "general",
+    "question": "Est-ce que le diplôme de l'IIT Sfax est reconnu à l'international ?",
+    "keywords": ["accréditation", "reconnaissance", "international", "équivalence", "partenariat"]
+  },
+  {
+    "id": "Q-014",
+    "categorie": "Arabizi",
+    "dept": "general",
+    "question": "chnou les conditions mte3 el dkhoul l IIT sfax ?",
+    "keywords": ["bac", "conditions", "admission", "scientifique", "section"]
+  },
+  {
+    "id": "Q-015",
+    "categorie": "Arabizi",
+    "dept": "general",
+    "question": "9addesh el kharj mte3 el IIT fi sena ?",
+    "keywords": ["DT", "frais", "dinars", "annuel", "scolarité"]
+  }
+]

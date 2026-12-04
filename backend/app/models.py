@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     JSON,
+    LargeBinary,
     UniqueConstraint,
 )
 from .database import Base
@@ -125,5 +126,63 @@ class Appointment(Base):
     )
     scheduled_at = Column(DateTime(timezone=True), nullable=False)
     status = Column(String(35), default="requested")
+
+
+# ---------------------------------------------------------------------------
+# Filières, options et documents RAG (SA-39 → SA-46)
+# ---------------------------------------------------------------------------
+
+class Filiere(Base):
+    __tablename__ = "filieres"
+    id = Column(Integer, primary_key=True)
+    slug = Column(String(80), unique=True, nullable=False, index=True)
+    label = Column(String(200), nullable=False)
+    etablissement = Column(String(10), nullable=False, default="IIT")  # IIT | ISB
+    description = Column(Text, default="")
+    niveau = Column(String(80), default="")       # Ingénierie, Prépa, Licence…
+    created_at = Column(DateTime(timezone=True), default=now)
+
+
+class FiliereOption(Base):
+    __tablename__ = "filiere_options"
+    id = Column(Integer, primary_key=True)
+    filiere_id = Column(Integer, ForeignKey("filieres.id"), nullable=False)
+    parent_id = Column(
+        Integer,
+        ForeignKey("filiere_options.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    kind = Column(String(20), nullable=False, default="option", server_default="option")
+    slug = Column(String(80), nullable=False)
+    label = Column(String(200), nullable=False)
+    description = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=now)
+    __table_args__ = (
+        UniqueConstraint("filiere_id", "slug", name="uq_option_filiere_slug"),
+    )
+
+
+class RagDocument(Base):
+    __tablename__ = "rag_documents"
+    id = Column(Integer, primary_key=True)
+    filiere_id = Column(Integer, ForeignKey("filieres.id"), nullable=True)
+    option_id = Column(Integer, ForeignKey("filiere_options.id"), nullable=True)
+    titre = Column(String(300), nullable=False)
+    categorie = Column(String(80), default="")
+    source_url = Column(String(500), default="")
+    # "fichier" | "texte"
+    doc_type = Column(String(20), default="fichier")
+    # chemin relatif vers le fichier dans data/filieres/ (si doc_type=fichier)
+    file_path = Column(String(500), nullable=True)
+    # copie binaire du PDF (conservée aussi sous data/filieres/)
+    file_content = Column(LargeBinary, nullable=True)
+    # contenu texte brut (si doc_type=texte)
+    contenu = Column(Text, nullable=True)
+    # statut d'indexation : "pending" | "indexé" | "en cours" | "erreur"
+    statut = Column(String(20), default="pending")
+    extrait = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=now)
+    updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 
 

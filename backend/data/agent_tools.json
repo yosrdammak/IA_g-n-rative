@@ -1,0 +1,45 @@
+{
+  "_comment": "SA-67 — Configuration des outils disponibles pour l'agent d'orientation SmartCampus.",
+  "version": "1.0",
+  "tools": [
+    {
+      "name": "search_rag",
+      "description": "Recherche dans la base de connaissances IIT Sfax / 2I2S (PDF indexés dans ChromaDB).",
+      "trigger_intents": ["kb"],
+      "always_active": true,
+      "params": {
+        "k_search": 8,
+        "n_context": 4,
+        "use_rerank": true,
+        "use_multi_query": true,
+        "use_verify": true
+      }
+    },
+    {
+      "name": "get_candidate_profile",
+      "description": "Récupère le profil complet du candidat connecté (bac, moyenne, intérêts, objectif, budget, ville, style).",
+      "trigger_intents": ["kb", "orientation"],
+      "always_active": true,
+      "inject_in_prompt": true
+    },
+    {
+      "name": "get_compatible_programs",
+      "description": "Consulte les formations compatibles avec le profil du candidat depuis le catalogue PostgreSQL.",
+      "trigger_intents": ["orientation", "kb"],
+      "trigger_keywords": ["formation", "programme", "orientation", "recommand", "éligible", "compatible", "choisir", "filière"],
+      "always_active": false
+    },
+    {
+      "name": "check_eligibility",
+      "description": "Vérifie si le candidat est éligible à une formation spécifique selon sa section bac et sa moyenne.",
+      "trigger_intents": ["orientation"],
+      "trigger_keywords": ["éligible", "admis", "accepté", "condition", "prérequis", "moyenne"],
+      "always_active": false
+    }
+  ],
+  "prompt_injection": {
+    "profile_section_header": "PROFIL DU CANDIDAT (utilise ces informations pour personnaliser ta réponse) :",
+    "programs_section_header": "FORMATIONS COMPATIBLES AVEC SON PROFIL :",
+    "max_programs_in_context": 3
+  }
+}
