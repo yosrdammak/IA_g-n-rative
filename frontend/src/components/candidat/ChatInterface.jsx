@@ -7,7 +7,7 @@ import { api, getGuestToken, storedUser } from '../../api'
  * Modes de réponse :
  *   • catalogue  — règles locales du backend (sans LLM)
  *   • ollama     — LLM Ollama sans RAG
- *   • rag        — RAG (ChromaDB + bge-m3 + llama3.2:3b) sur base IIT Sfax ✅
+ *   • rag        — RAG (ChromaDB + bge-m3 + Ollama) sur la base des établissements
  *   • rag_error  — RAG demandé mais service indisponible
  *
  * SA-25 : session visiteur via session_token stocké en localStorage
@@ -30,6 +30,7 @@ export default function ChatInterface({ onNeedLogin }) {
   const [ragAvailable, setRagAvailable] = useState(null)
   // Sources affichées sous un message assistant RAG
   const [expandedSources, setExpandedSources] = useState(null)
+  const [expandedSteps, setExpandedSteps] = useState(null)
 
   const bottomRef = useRef(null)
 
@@ -101,6 +102,7 @@ export default function ChatInterface({ onNeedLogin }) {
           text: result.reply,
           mode: result.mode || 'catalogue',
           sources: result.sources || [],
+          steps: result.steps || [],
         },
       ])
     } catch (err) {
@@ -114,9 +116,13 @@ export default function ChatInterface({ onNeedLogin }) {
     setExpandedSources((prev) => (prev === idx ? null : idx))
   }
 
+  function toggleSteps(idx) {
+    setExpandedSteps((prev) => (prev === idx ? null : idx))
+  }
+
   function modeBadge(mode) {
     const labels = {
-      rag: { text: '📚 RAG', title: 'Réponse générée par le RAG (base de connaissances IIT Sfax)', cls: 'badge-rag' },
+      rag: { text: '📚 RAG', title: 'Réponse générée par le RAG (base IIT, ISB et 2I2S)', cls: 'badge-rag' },
       rag_error: { text: '⚠️ RAG', title: 'Service RAG indisponible — réponse de secours', cls: 'badge-rag-error' },
       ollama: { text: '🤖 LLM', title: 'Réponse générée par Ollama (llama3.2:3b)', cls: 'badge-ollama' },
       catalogue: { text: '📋 Catalogue', title: 'Réponse du catalogue statique', cls: 'badge-catalogue' },
@@ -140,7 +146,7 @@ export default function ChatInterface({ onNeedLogin }) {
             ragAvailable === null
               ? 'Vérification du service RAG…'
               : ragAvailable
-              ? 'Basculer entre le mode RAG (base de connaissances IIT) et le mode catalogue'
+              ? 'Basculer entre le mode RAG (base IIT, ISB et 2I2S) et le mode catalogue'
               : 'Service RAG indisponible (Ollama non démarré ?)'
           }>
             <input
@@ -197,7 +203,24 @@ export default function ChatInterface({ onNeedLogin }) {
                         : `▼ ${m.sources.length} source${m.sources.length > 1 ? 's' : ''}`}
                     </button>
                   )}
+                  {m.steps && m.steps.length > 0 && (
+                    <button
+                    className="sources-toggle link-btn"
+                    onClick={() => toggleSteps(i)}
+                    aria-expanded={expandedSteps === i}
+                    >
+                    {expandedSteps === i ? '▲ Masquer les étapes' : '▼ Voir les étapes'}
+                    </button>
+                  )}
                 </div>
+              )}
+
+              {expandedSteps === i && m.steps && m.steps.length > 0 && (
+                <ol className="sources-list" aria-label="Étapes du traitement">
+                  {m.steps.map((step, si) => (
+                    <li key={si} className="source-item">{step}</li>
+                  ))}
+                </ol>
               )}
 
               {/* Panneau des sources */}
@@ -244,7 +267,7 @@ export default function ChatInterface({ onNeedLogin }) {
           onChange={(e) => setMessage(e.target.value)}
           placeholder={
             ragEnabled && ragAvailable
-              ? 'Posez une question sur l\'IIT Sfax (admissions, frais, formations…)'
+              ? 'Posez une question sur l\'IIT, l\'ISB ou la 2I2S (admissions, frais, formations…)'
               : 'Écrivez votre question…'
           }
           disabled={loading}

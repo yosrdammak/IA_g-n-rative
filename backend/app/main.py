@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from pathlib import Path
 from .agentic_rag import DEPARTMENTS, DATA_DIR
@@ -35,10 +35,12 @@ from .rag_service import (
     rag_index_document,
     rag_index_text,
     rag_remove_document,
+    rag_document_path,
+    rag_document_path_by_name,
     rag_status as get_rag_status,
     rebuild_index,
 )
-from .agentic_rag import _PREFIX_TO_DEPT
+from .agentic_rag import department_for_document
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Annotated, Literal, Optional
 from .database import get_db, SessionLocal
@@ -58,6 +60,8 @@ from .security import hash_password, verify_password, token, current_user, staff
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Schema is managed by Alembic (see README and Docker CMD).
+    with SessionLocal() as db:
+        _restore_missing_rag_documents(db)
     if os.getenv("SEED_DEMO", "false").lower() == "true":
         with SessionLocal() as db:
             seed_demo(db)
@@ -76,7 +80,7 @@ app.add_middleware(
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(request, exc):
+async def validation_error(_request: Request, exc: RequestValidationError):
     # The frontend displays detail as a string; never echo passwords from input.
     details = "; ".join(
         ".".join(str(p) for p in error["loc"][1:]) + ": " + error["msg"]
@@ -743,8 +747,12 @@ def rag_documents():
 
 
 @app.get("/api/rag/documents/{document_id}/file")
-def rag_document_file(document_id: int):
-    path = rag_document_path(document_id)
+def rag_document_file(document_id: str):
+    path = (
+        rag_document_path(int(document_id))
+        if document_id.isdigit()
+        else rag_document_path_by_name(document_id)
+    )
     if path is None:
         raise HTTPException(404, "Document RAG introuvable")
     return FileResponse(path, media_type="application/pdf", filename=path.name)
@@ -809,15 +817,22 @@ def rag_chat(
             programs = db.query(Program).filter_by(published=True).all()
             from .services import rank_by_compatibility
             ranked = rank_by_compatibility(programs, profile)
-            eligible = [(pr, c) for pr, c in ranked if c["eligible"]][:3]
+            eligible = [
+                (program, compatibility)
+                for program, compatibility in ranked
+                if compatibility["eligible"]
+            ][:3]
             if eligible:
                 prog_lines = []
-                for pr, c in eligible:
-                    line = f"- {pr.institution} — {pr.name} (score {c['score']}%"
-                    if pr.annual_tuition:
-                        line += f", {pr.annual_tuition} DT/an"
-                    if pr.duration_years:
-                        line += f", {pr.duration_years} ans"
+                for program, compatibility in eligible:
+                    line = (
+                        f"- {program.institution} — {program.name} "
+                        f"(score {compatibility['score']}%"
+                    )
+                    if program.annual_tuition:
+                        line += f", {program.annual_tuition} DT/an"
+                    if program.duration_years:
+                        line += f", {program.duration_years} ans"
                     line += ")"
                     prog_lines.append(line)
                 compatible_programs_text = "\n".join(prog_lines)
@@ -850,6 +865,7 @@ def rag_chat(
         "conversation_id": c.id,
         "reply": result["reply"],
         "sources": result["sources"],
+        "steps": result.get("steps", []),
         "mode": result["mode"],
         "generation_seconds": gen_sec,
     }
@@ -866,6 +882,7 @@ def rag_chat_guest(v: RagChatIn):
     return {
         "reply": result["reply"],
         "sources": result["sources"],
+        "steps": result.get("steps", []),
         "mode": result["mode"],
         "generation_seconds": gen_sec,
     }
@@ -942,7 +959,7 @@ def rag_eval(u: User = Depends(staff)):
             reply = rag_result.get("reply", "")
             sources = rag_result.get("sources", [])
             mode = rag_result.get("mode", "")
-        except Exception as exc:
+        except Exception:
             reply = ""
             sources = []
             mode = "error"
@@ -1023,7 +1040,11 @@ def rag_eval(u: User = Depends(staff)):
 from .models import Filiere, FiliereOption, RagDocument  # noqa: E402
 
 
-def _sync_rag_index(doc_id: Optional[int] = None, operation: str = "create") -> None:
+def _sync_rag_index(
+    doc_id: Optional[int] = None,
+    operation: str = "create",
+    document_name: Optional[str] = None,
+) -> None:
     """
     SA-47 — Synchronisation automatique PostgreSQL ↔ ChromaDB (incrémentale).
 
@@ -1043,9 +1064,9 @@ def _sync_rag_index(doc_id: Optional[int] = None, operation: str = "create") -> 
 
             # ── Suppression des vecteurs (Lacune 3) ──
             if operation == "delete" and doc_id:
-                # doc déjà supprimé de PostgreSQL, on connaît seulement l'id
-                result_remove = rag_remove_document(doc_id, "fichier")
-                # Essayer aussi texte au cas où
+                result_remove = rag_remove_document(
+                    doc_id, "fichier", document_name=document_name
+                )
                 rag_remove_document(doc_id, "texte")
                 logger.info(
                     "SA-47: Vecteurs supprimés pour doc_id=%s — %s chunks retirés",
@@ -1063,12 +1084,9 @@ def _sync_rag_index(doc_id: Optional[int] = None, operation: str = "create") -> 
                 if doc.doc_type == "texte" and doc.contenu:
                     # Lacune 2 — Indexer le texte libre directement
                     filiere = db.get(Filiere, doc.filiere_id) if doc.filiere_id else None
-                    dept_key = "general"
-                    if filiere:
-                        # Mapper le slug de filière vers un dept_key RAG
-                        dept_key = _PREFIX_TO_DEPT.get(
-                            filiere.slug[:2], "general"
-                        ) if filiere.slug[:2].isdigit() else filiere.slug
+                    dept_key = department_for_document(
+                        filiere_slug=filiere.slug if filiere else None
+                    )
 
                     result = rag_index_text(
                         doc_id=doc.id,
@@ -1088,11 +1106,10 @@ def _sync_rag_index(doc_id: Optional[int] = None, operation: str = "create") -> 
                         result = rebuild_index()
                     else:
                         filiere = db.get(Filiere, doc.filiere_id) if doc.filiere_id else None
-                        dept_key = "general"
-                        if filiere:
-                            dept_key = _PREFIX_TO_DEPT.get(
-                                filiere.slug[:2], "general"
-                            ) if filiere.slug[:2].isdigit() else filiere.slug
+                        dept_key = department_for_document(
+                            file_name=pdf_path.name,
+                            filiere_slug=filiere.slug if filiere else None,
+                        )
 
                         result = rag_index_document(
                             pdf_path=str(pdf_path),
@@ -1444,15 +1461,12 @@ def _store_uploaded_file(
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{stem}-{uuid4().hex[:12]}.pdf"
 
-    # agentic_rag.list_documents n'indexe un PDF que si son nom commence par un
-    # préfixe département `NN_` (name[:2] in _PREFIX_TO_DEPT : 01..11).
-    # Le converter conserve le `stem`, mais ne l'injecte pas : on REFUSE ici
-    # un nom qui produirait un PDF silencieusement ignoré par le RAG.
-    if target.name[:2] not in _PREFIX_TO_DEPT:
+    # Keep a numeric prefix so agentic_rag.list_documents can recognize the PDF.
+    if not re.match(r"^\d+_", target.name):
         raise HTTPException(
             422,
             "Nom de fichier incompatible avec le RAG : le nom doit commencer par "
-            "un préfixe département `NN_` (NN ∈ 01..11), ex. `06_....pdf`, "
+            "un préfixe numérique suivi de `_` (ex. `12_ISB_Marketing.pdf`) "
             "pour que agentic_rag indexe le document.",
         )
 
@@ -1486,8 +1500,34 @@ def _document_file_path(doc: RagDocument) -> Optional[Path]:
     return candidate
 
 
+def _restore_missing_rag_documents(db: Session) -> int:
+    """Restore missing RAG files from their PostgreSQL binary copies."""
+    restored = 0
+    documents = (
+        db.query(RagDocument)
+        .filter(
+            RagDocument.doc_type == "fichier",
+            RagDocument.file_path.isnot(None),
+            RagDocument.file_content.isnot(None),
+        )
+        .yield_per(100)
+    )
+    for document in documents:
+        path = _document_file_path(document)
+        if path is None or path.exists():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(document.file_content)
+        restored += 1
+    if restored:
+        logging.getLogger(__name__).info(
+            "Restored %s missing RAG document file(s) from PostgreSQL", restored
+        )
+    return restored
+
+
 @app.get("/api/admin/rag/documents")
-def list_rag_documents(
+def list_admin_rag_documents(
     filiere_id: Optional[int] = None,
     option_id: Optional[int] = None,
     categorie: Optional[str] = None,
@@ -1702,10 +1742,11 @@ def delete_rag_document(
     path = _document_file_path(doc)
     if path and path.is_file():
         path.unlink()
+    document_name = Path(doc.file_path).name if doc.doc_type == "fichier" and doc.file_path else None
     db.delete(doc)
     db.commit()
     # SA-47 — Rebuild pour retirer les vecteurs du document supprimé
-    background_tasks.add_task(_sync_rag_index, doc_id, "delete")
+    background_tasks.add_task(_sync_rag_index, doc_id, "delete", document_name)
 
 
 @app.post("/api/admin/rag/documents/{doc_id}/reindex")

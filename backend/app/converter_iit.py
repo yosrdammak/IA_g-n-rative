@@ -586,7 +586,30 @@ def _extract_raw_text(path: Union[str, Path]) -> str:
 # 4. REFORMULATION AUTOMATIQUE VERS LA FORME GÉNÉRALE RAG
 # ---------------------------------------------------------------------------
 
-def _reformulate_raw_text(raw_text: str, default_title: Optional[str] = None) -> ParsedDoc:
+def _existing_section_ids(output_path: Union[str, Path]) -> set[str]:
+    output_path = Path(output_path).resolve()
+    data_dir = next(
+        (parent for parent in (output_path.parent, *output_path.parents) if parent.name == "data"),
+        output_path.parent,
+    )
+    section_ids = set()
+    for pdf_path in data_dir.rglob("*.pdf"):
+        if pdf_path.resolve() == output_path:
+            continue
+        with pdfplumber.open(pdf_path) as pdf:
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        section_ids.update(
+            re.findall(r"\[([A-Z0-9]{2,8}-\d{3,})\]", text)
+        )
+    return section_ids
+
+
+def _reformulate_raw_text(
+    raw_text: str,
+    default_title: Optional[str] = None,
+    existing_ids: Optional[set[str]] = None,
+    source_filename: Optional[str] = None,
+) -> ParsedDoc:
     """
     Transforme un document brut quelconque (ex. extrait web, notes, docx informel)
     en un ParsedDoc STRICTEMENT conforme à la forme générale des PDF IIT / ISB :
@@ -604,10 +627,17 @@ def _reformulate_raw_text(raw_text: str, default_title: Optional[str] = None) ->
             continue
         filtered.append(ln)
 
-    full_text = "\n".join(filtered)
-
     # 1. Détection de l'établissement
-    is_isb = bool(re.search(r"\b(isb|international school of business|commerce|finance|lba|mba|management)\b", full_text, re.IGNORECASE))
+    institution_context = "\n".join(
+        [default_title or "", source_filename or "", "\n".join(filtered[:10])]
+    )
+    is_isb = bool(
+        re.search(
+            r"\bISB\b|international\s+school\s+of\s+business|isb\.tn",
+            institution_context,
+            re.IGNORECASE,
+        )
+    )
     if is_isb:
         code_prefix = "ISB"
         etab_line = "ISB (International School of Business), Sfax, Tunisie"
@@ -682,7 +712,14 @@ def _reformulate_raw_text(raw_text: str, default_title: Optional[str] = None) ->
 
     # 3. Création des Sections RAG avec [CODE-xxx]
     sections: List[Section] = []
-    sec_num = 1
+    used_ids = existing_ids or set()
+    existing_numbers = [
+        int(match.group(2))
+        for section_id in used_ids
+        if (match := _SECTION_ID_PARSE_RE.match(section_id))
+        and match.group(1) == code_prefix
+    ]
+    sec_num = max(existing_numbers, default=0) + 1
     for title, cat, niv, sec_lines in raw_sections:
         sec_id = _norm_section_id(f"{code_prefix}-{sec_num:03d}")
         sec_num += 1
@@ -955,6 +992,8 @@ def docx_or_pdf_to_iit_pdf(
     doc_commun: str = "01_IIT_General_Admission_Reglement.pdf",
     contact_officiel: str = "info@iit.tn, (+216) 70 28 26 00",
     fonts_dir: Optional[str] = None,
+    existing_ids: Optional[set[str]] = None,
+    source_filename: Optional[str] = None,
 ) -> str:
     """
     Convertit un .docx, .pdf ou .txt en PDF au format RAG IIT / ISB.
@@ -967,7 +1006,14 @@ def docx_or_pdf_to_iit_pdf(
     # on applique la reformulation automatique vers la forme générale standard !
     if not parsed.sections:
         raw_text = _extract_raw_text(input_path)
-        parsed = _reformulate_raw_text(raw_text, default_title=doc_title)
+        if existing_ids is None:
+            existing_ids = _existing_section_ids(output_path)
+        parsed = _reformulate_raw_text(
+            raw_text,
+            default_title=doc_title,
+            existing_ids=existing_ids,
+            source_filename=source_filename,
+        )
 
     output_path = Path(output_path).with_suffix(".pdf")
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1047,6 +1093,8 @@ def convert_and_standardize_file(
             input_path=tmp_in_path,
             output_path=target_pdf_path,
             doc_title=doc_title or _default_document_title(filename),
+            existing_ids=_existing_section_ids(target_pdf_path),
+            source_filename=filename,
         )
         return target_pdf_path.read_bytes()
     finally:

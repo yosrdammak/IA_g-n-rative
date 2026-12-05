@@ -3,6 +3,7 @@
 import logging
 from threading import Lock
 from typing import Optional
+from urllib.parse import quote
 
 from .agentic_rag import (
     AgenticRAG,
@@ -101,13 +102,17 @@ def rag_index_text(doc_id: int, titre: str, contenu: str,
         return {"success": False, "error": str(exc)}
 
 
-def rag_remove_document(doc_id: int, doc_type: str = "fichier") -> dict:
+def rag_remove_document(
+    doc_id: int,
+    doc_type: str = "fichier",
+    document_name: Optional[str] = None,
+) -> dict:
     """SA-47 Lacune 3 — Supprime les vecteurs d'un document de ChromaDB."""
     _initialize()
     if _agent is None:
         return {"success": False, "removed": 0, "error": _init_error or "Agent non initialisé"}
     try:
-        removed = _agent.remove_document(doc_id, doc_type)
+        removed = _agent.remove_document(doc_id, doc_type, document_name)
         return {"success": True, "removed": removed}
     except Exception as exc:
         logger.exception("RAG: erreur suppression vecteurs")
@@ -137,7 +142,7 @@ def rag_status() -> dict:
 
 
 def rebuild_index() -> dict:
-    global _agent, _initialized, _init_error, _index_report
+    global _initialized, _init_error, _index_report
     _initialize()
     if _agent is None:
         with _lock:
@@ -163,11 +168,14 @@ def list_rag_documents() -> list[dict]:
     return [
         {
             "id": document["id"],
+            "document_key": document["file_name"],
             "file_name": document["file_name"],
             "dept_key": document["dept_key"],
             "department": departments_by_key[document["dept_key"]],
             "updated_at": document["updated_at"],
-            "download_url": f"/api/rag/documents/{document['id']}/file",
+            "download_url": (
+                f"/api/rag/documents/{quote(document['file_name'], safe='')}/file"
+            ),
         }
         for document in list_documents()
     ]
@@ -179,6 +187,17 @@ def rag_document_path(document_id: int):
             document["path"]
             for document in list_documents()
             if document["id"] == document_id
+        ),
+        None,
+    )
+
+
+def rag_document_path_by_name(file_name: str):
+    return next(
+        (
+            document["path"]
+            for document in list_documents()
+            if document["file_name"] == file_name
         ),
         None,
     )
