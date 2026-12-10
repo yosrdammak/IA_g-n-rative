@@ -1,5 +1,4 @@
-version: "3.8"
-
+#matzidouch el model qwen w bg-m3 f docker compose
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -13,7 +12,6 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
   backend:
     build:
       context: ./backend
@@ -24,11 +22,27 @@ services:
       - "8001:8000"
     environment:
       - DATABASE_URL=postgresql://smartuser:smartpassword@postgres:5432/smartcampus_DB
+
+      # Ollama installé sur Windows (host), pas dans Docker
+      - OLLAMA_URL=http://host.docker.internal:11434
+
+      # Chat
+      - CHAT_PROVIDER=ollama
+      # Pour changer le modèle, modifier uniquement cette ligne
+      #houni badlo modeletkom eli fel local 
+      - OLLAMA_MODEL=qwen2.5:7b
+      - OLLAMA_TIMEOUT=120
+      # RAG
+      - RAG_DATA_DIR=/app/data
+      - RAG_CHROMA_PATH=/app/chroma_agentic
+      - RAG_LLM_MODEL=qwen2.5:7b
+      - RAG_EMBED_MODEL=bge-m3
     volumes:
       - ./backend:/app
+    # Ollama n'est plus un service Docker
     depends_on:
-      - postgres
-
+      postgres:
+        condition: service_started
   frontend:
     build:
       context: ./frontend
@@ -37,11 +51,12 @@ services:
     restart: always
     ports:
       - "5174:5173"
+    environment:
+      - API_PROXY_TARGET=http://backend:8000
     volumes:
       - ./frontend:/app
       - /app/node_modules
     depends_on:
       - backend
-
 volumes:
   postgres_data:
